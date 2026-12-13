@@ -224,15 +224,15 @@ jobs:
           <dialog id="dlg">
             <form id="form">
               <h2>Connection</h2>
-              <p>Enter your HiveMQ Cloud details. They are saved only on this phone.</p>
-              <label for="host">Cluster URL (host only)</label>
-              <input id="host" placeholder="abc123.s1.eu.hivemq.cloud" autocapitalize="off" autocorrect="off" spellcheck="false">
-              <label for="user">Username</label>
+              <p>Enter the broker and your secret topic. They are saved only on this phone.</p>
+              <label for="host">Broker</label>
+              <input id="host" placeholder="broker.emqx.io" autocapitalize="off" autocorrect="off" spellcheck="false">
+              <label for="user">Username (optional)</label>
               <input id="user" autocapitalize="off" autocorrect="off" spellcheck="false">
-              <label for="pass">Password</label>
+              <label for="pass">Password (optional)</label>
               <input id="pass" type="password">
-              <label for="base">Topic (must match the Arduino sketch)</label>
-              <input id="base" placeholder="home/aircon" autocapitalize="off" autocorrect="off" spellcheck="false">
+              <label for="base">Secret topic (same as in the Arduino code)</label>
+              <input id="base" placeholder="aircon-…" autocapitalize="off" autocorrect="off" spellcheck="false">
               <div class="row">
                 <button type="button" id="cancel">Cancel</button>
                 <button type="submit" id="save">Save</button>
@@ -243,13 +243,13 @@ jobs:
           <script src="mqtt.min.js"></script>
           <script>
           {
-          const KEY = 'acRemote.cfg';
+          const KEY = 'acRemote.cfg2';
           const $ = id => document.getElementById(id);
           let client = null, pending = null, timer = null, cfg = load();
 
           function load(){
-            try { return Object.assign({host:'',user:'',pass:'',base:'home/aircon'}, JSON.parse(localStorage.getItem(KEY)||'{}')); }
-            catch(e){ return {host:'',user:'',pass:'',base:'home/aircon'}; }
+            try { return Object.assign({host:'broker.emqx.io',user:'',pass:'',base:''}, JSON.parse(localStorage.getItem(KEY)||'{}')); }
+            catch(e){ return {host:'broker.emqx.io',user:'',pass:'',base:''}; }
           }
           function save(c){ try { localStorage.setItem(KEY, JSON.stringify(c)); } catch(e){} }
 
@@ -274,12 +274,12 @@ jobs:
           }
 
           function connect(){
-            if (!cfg.host || !cfg.user){ setCloud('', 'not set up'); setMsg('Tap the gear to connect'); return; }
+            if (!cfg.host || !cfg.base){ setCloud('', 'not set up'); setMsg('Tap the gear to connect'); return; }
             if (client){ try { client.end(true); } catch(e){} }
             setMsg('');
             setCloud('y', 'connecting…');
-            client = mqtt.connect('wss://' + cfg.host + ':8884/mqtt', {
-              username: cfg.user, password: cfg.pass,
+            client = mqtt.connect('wss://' + cfg.host + ':8084/mqtt', {
+              username: cfg.user || undefined, password: cfg.pass || undefined,
               clientId: 'phone-' + Math.random().toString(16).slice(2, 10),
               clean: true, reconnectPeriod: 3000, connectTimeout: 10000, keepalive: 30
             });
@@ -324,7 +324,7 @@ jobs:
               host: $('host').value.trim().replace(/^wss?:\/\//,'').replace(/[:\/].*$/,''),
               user: $('user').value.trim(),
               pass: $('pass').value,
-              base: ($('base').value.trim() || 'home/aircon').replace(/\/+$/,'')
+              base: $('base').value.trim().replace(/\/+$/,'')
             };
             save(cfg);
             $('dlg').close();
