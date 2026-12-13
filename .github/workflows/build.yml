@@ -1,0 +1,401 @@
+name: Build Android app
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create the app files
+        run: |
+          mkdir -p app
+          cat > app/build.gradle <<'APPFILE_END'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.aircon.remote'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId 'com.aircon.remote'
+                  minSdk 26
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          APPFILE_END
+          mkdir -p app/src/main
+          cat > app/src/main/AndroidManifest.xml <<'APPFILE_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.VIBRATE" />
+
+              <application
+                  android:allowBackup="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:theme="@style/AppTheme">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="portrait"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          APPFILE_END
+          mkdir -p app/src/main/java/com/aircon/remote
+          cat > app/src/main/java/com/aircon/remote/MainActivity.java <<'APPFILE_END'
+          package com.aircon.remote;
+
+          import android.app.Activity;
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          public class MainActivity extends Activity {
+
+              private WebView web;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  web = new WebView(this);
+                  web.setBackgroundColor(Color.parseColor("#0E1116"));
+
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);   // keeps the connection settings on the phone
+                  s.setAllowFileAccess(true);
+
+                  web.setWebViewClient(new WebViewClient());
+                  setContentView(web);
+
+                  if (savedInstanceState != null) {
+                      web.restoreState(savedInstanceState);
+                  } else {
+                      web.loadUrl("file:///android_asset/index.html");
+                  }
+              }
+
+              @Override
+              protected void onSaveInstanceState(Bundle outState) {
+                  super.onSaveInstanceState(outState);
+                  web.saveState(outState);
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  web.onResume();
+                  // Reconnect straight away when the app is opened again (e.g. in the car).
+                  web.evaluateJavascript("window.appResumed && window.appResumed();", null);
+              }
+
+              @Override
+              protected void onPause() {
+                  web.onPause();
+                  super.onPause();
+              }
+          }
+          APPFILE_END
+          mkdir -p app/src/main/assets
+          cat > app/src/main/assets/index.html <<'APPFILE_END'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+          <title>Aircon remote</title>
+          <style>
+          :root{--bg:#0e1116;--card:#171b22;--line:#262c36;--ink:#f2f4f7;--mute:#8b93a1;--on:#0a5cff;--off:#e6261f;--ok:#00a05a;--warn:#ffb400}
+          *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+          html,body{height:100%}
+          body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;
+            padding:calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 18px);
+            display:flex;flex-direction:column;gap:18px;max-width:520px;margin-inline:auto;user-select:none}
+          button{font:inherit;color:inherit;border:0;cursor:pointer}
+          button:focus-visible,input:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+          @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+          header{display:flex;align-items:center;justify-content:space-between}
+          h1{font-size:32px;line-height:1.05;margin:0;font-weight:800}
+          #gear{width:48px;height:48px;border-radius:14px;background:var(--card);display:grid;place-items:center}
+          .chips{display:flex;gap:8px;flex-wrap:wrap}
+          .chip{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;color:var(--mute)}
+          .dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}
+          .dot.g{background:var(--ok)}.dot.r{background:var(--off)}.dot.y{background:var(--warn)}
+
+          #stateBox{flex:1;min-height:200px;border-radius:28px;background:var(--card);border:1px solid var(--line);
+            display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:background .3s}
+          #stateBox.on{background:linear-gradient(160deg,#0a5cff 0%,#073fae 100%);border-color:transparent}
+          #stateLabel{font-size:15px;color:var(--mute)}
+          #stateBox.on #stateLabel{color:#cfe0ff}
+          #stateVal{font-size:72px;font-weight:800;line-height:1}
+          #msg{min-height:24px;font-size:15px;color:var(--mute);text-align:center}
+          #stateBox.on #msg{color:#e3ecff}
+
+          .btns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+          .big{height:96px;border-radius:24px;font-size:24px;font-weight:800;transition:transform .08s,opacity .2s}
+          .big:active{transform:scale(.97)}
+          .big:disabled{opacity:.4}
+          #btnOn{background:var(--on)}
+          #btnOff{background:#2a2f39;box-shadow:inset 0 0 0 2px var(--off)}
+
+          dialog{width:min(520px,100vw - 24px);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:24px;padding:22px}
+          dialog::backdrop{background:rgba(0,0,0,.6)}
+          dialog h2{margin:0 0 6px;font-size:24px}
+          dialog p{margin:0 0 14px;color:var(--mute);font-size:14px}
+          label{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
+          input{width:100%;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:16px Figtree,system-ui,sans-serif;padding:0 14px}
+          .row{display:flex;gap:10px;margin-top:20px}
+          .row button{flex:1;height:50px;border-radius:14px;font-weight:700}
+          #save{background:var(--on)}#cancel{background:#2a2f39}
+          </style>
+          </head>
+          <body>
+
+          <header>
+            <h1>Aircon</h1>
+            <button id="gear" aria-label="Settings">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+            </button>
+          </header>
+
+          <div class="chips">
+            <div class="chip"><span class="dot" id="cloudDot"></span><span id="cloudTxt">Cloud: not set up</span></div>
+            <div class="chip"><span class="dot" id="devDot"></span><span id="devTxt">Arduino: unknown</span></div>
+          </div>
+
+          <div id="stateBox">
+            <div id="stateLabel">Aircon is</div>
+            <div id="stateVal">—</div>
+            <div id="msg"></div>
+          </div>
+
+          <div class="btns">
+            <button class="big" id="btnOn">ON</button>
+            <button class="big" id="btnOff">OFF</button>
+          </div>
+
+          <dialog id="dlg">
+            <form id="form">
+              <h2>Connection</h2>
+              <p>Enter your HiveMQ Cloud details. They are saved only on this phone.</p>
+              <label for="host">Cluster URL (host only)</label>
+              <input id="host" placeholder="abc123.s1.eu.hivemq.cloud" autocapitalize="off" autocorrect="off" spellcheck="false">
+              <label for="user">Username</label>
+              <input id="user" autocapitalize="off" autocorrect="off" spellcheck="false">
+              <label for="pass">Password</label>
+              <input id="pass" type="password">
+              <label for="base">Topic (must match the Arduino sketch)</label>
+              <input id="base" placeholder="home/aircon" autocapitalize="off" autocorrect="off" spellcheck="false">
+              <div class="row">
+                <button type="button" id="cancel">Cancel</button>
+                <button type="submit" id="save">Save</button>
+              </div>
+            </form>
+          </dialog>
+
+          <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+          <script>
+          {
+          const KEY = 'acRemote.cfg';
+          const $ = id => document.getElementById(id);
+          let client = null, pending = null, timer = null, cfg = load();
+
+          function load(){
+            try { return Object.assign({host:'',user:'',pass:'',base:'home/aircon'}, JSON.parse(localStorage.getItem(KEY)||'{}')); }
+            catch(e){ return {host:'',user:'',pass:'',base:'home/aircon'}; }
+          }
+          function save(c){ try { localStorage.setItem(KEY, JSON.stringify(c)); } catch(e){} }
+
+          function chip(dot, txt, cls, text){ $(dot).className = 'dot ' + cls; $(txt).textContent = text; }
+          function setCloud(cls, text){ chip('cloudDot','cloudTxt',cls,'Cloud: ' + text); }
+          function setDevice(m){
+            const on = m === 'online';
+            chip('devDot','devTxt', on ? 'g' : 'r', 'Arduino: ' + (on ? 'online' : 'offline'));
+          }
+          function setMsg(t){ $('msg').textContent = t; }
+
+          function setState(m){
+            const on = m === 'ON';
+            $('stateVal').textContent = on ? 'ON' : (m === 'OFF' ? 'OFF' : '—');
+            $('stateBox').classList.toggle('on', on);
+            if (pending && pending === m){
+              clearTimeout(timer); pending = null;
+              setMsg('Done');
+              try { navigator.vibrate && navigator.vibrate(60); } catch(e){}
+              setTimeout(()=>{ if(!pending) setMsg(''); }, 2500);
+            }
+          }
+
+          function connect(){
+            if (!cfg.host || !cfg.user){ setCloud('', 'not set up'); setMsg('Tap the gear to connect'); return; }
+            if (client){ try { client.end(true); } catch(e){} }
+            setCloud('y', 'connecting…');
+            client = mqtt.connect('wss://' + cfg.host + ':8884/mqtt', {
+              username: cfg.user, password: cfg.pass,
+              clientId: 'phone-' + Math.random().toString(16).slice(2, 10),
+              clean: true, reconnectPeriod: 3000, connectTimeout: 10000, keepalive: 30
+            });
+            client.on('connect', () => {
+              setCloud('g', 'connected');
+              client.subscribe([cfg.base + '/state', cfg.base + '/status'], {qos: 1});
+            });
+            client.on('reconnect', () => setCloud('y', 'reconnecting…'));
+            client.on('offline', () => setCloud('r', 'no connection'));
+            client.on('error', e => setCloud('r', e && e.message ? e.message : 'error'));
+            client.on('message', (topic, payload) => {
+              const m = payload.toString().trim();
+              if (topic.endsWith('/status')) setDevice(m);
+              else if (topic.endsWith('/state')) setState(m);
+            });
+          }
+
+          function send(cmd){
+            if (!client || !client.connected){ setMsg('No connection to the cloud yet'); return; }
+            pending = cmd;
+            setMsg(cmd === 'ON' ? 'Turning on…' : 'Turning off…');
+            client.publish(cfg.base + '/set', cmd, {qos: 1});
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+              if (pending){ pending = null; setMsg('No reply from the Arduino. Is it online?'); }
+            }, 8000);
+          }
+
+          function openSettings(){
+            $('host').value = cfg.host; $('user').value = cfg.user;
+            $('pass').value = cfg.pass; $('base').value = cfg.base;
+            try { $('dlg').showModal(); } catch(e){ $('dlg').setAttribute('open',''); }
+          }
+
+          $('btnOn').addEventListener('click', () => send('ON'));
+          $('btnOff').addEventListener('click', () => send('OFF'));
+          $('gear').addEventListener('click', openSettings);
+          $('cancel').addEventListener('click', () => $('dlg').close());
+          $('form').addEventListener('submit', e => {
+            e.preventDefault();
+            cfg = {
+              host: $('host').value.trim().replace(/^wss?:\/\//,'').replace(/[:\/].*$/,''),
+              user: $('user').value.trim(),
+              pass: $('pass').value,
+              base: ($('base').value.trim() || 'home/aircon').replace(/\/+$/,'')
+            };
+            save(cfg);
+            $('dlg').close();
+            connect();
+          });
+
+          // Phones pause connections in the background; reconnect when the app is opened again.
+          document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && client && !client.connected) client.reconnect();
+          });
+          // Called by the Android app every time it comes back to the screen.
+          window.appResumed = () => { if (client && !client.connected) client.reconnect(); };
+
+          if (typeof mqtt === 'undefined'){ setCloud('r', 'library failed to load'); }
+          else connect();
+          }
+          </script>
+          </body>
+          </html>
+          APPFILE_END
+          mkdir -p app/src/main/res/values
+          cat > app/src/main/res/values/strings.xml <<'APPFILE_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">Aircon</string>
+          </resources>
+          APPFILE_END
+          mkdir -p app/src/main/res/values
+          cat > app/src/main/res/values/styles.xml <<'APPFILE_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="bg">#0E1116</color>
+              <color name="icon_bg">#0A5CFF</color>
+
+              <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+                  <item name="android:windowBackground">@color/bg</item>
+                  <item name="android:statusBarColor">@color/bg</item>
+                  <item name="android:navigationBarColor">@color/bg</item>
+                  <item name="android:colorAccent">@color/icon_bg</item>
+              </style>
+          </resources>
+          APPFILE_END
+          mkdir -p app/src/main/res/mipmap-anydpi-v26
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'APPFILE_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/icon_bg" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          APPFILE_END
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<'APPFILE_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <group
+                  android:scaleX="2.5"
+                  android:scaleY="2.5"
+                  android:translateX="24"
+                  android:translateY="24">
+                  <path
+                      android:fillColor="#FFFFFF"
+                      android:pathData="M13,3h-2v10h2L13,3zM17.83,5.17l-1.42,1.42C17.99,7.86 19,9.81 19,12c0,3.87 -3.13,7 -7,7s-7,-3.13 -7,-7c0,-2.19 1.01,-4.14 2.58,-5.42L6.17,5.17C4.23,6.82 3,9.26 3,12c0,4.97 4.03,9 9,9s9,-4.03 9,-9c0,-2.74 -1.23,-5.18 -3.17,-6.83z" />
+              </group>
+          </vector>
+          APPFILE_END
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build the app
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Rename the app file
+        run: cp app/build/outputs/apk/debug/app-debug.apk AirconRemote.apk
+
+      - name: Publish to the Releases page
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Aircon Remote (build ${{ github.run_number }})
+          body: Download AirconRemote.apk on your Android phone and tap it to install.
+          files: AirconRemote.apk
