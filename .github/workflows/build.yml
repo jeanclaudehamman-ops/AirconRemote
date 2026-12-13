@@ -73,6 +73,7 @@ jobs:
                       android:name=".MainActivity"
                       android:exported="true"
                       android:screenOrientation="portrait"
+                      android:windowSoftInputMode="adjustResize"
                       android:configChanges="orientation|screenSize|keyboardHidden">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
@@ -164,7 +165,8 @@ jobs:
           #gear{width:48px;height:48px;border-radius:14px;background:var(--card);display:grid;place-items:center}
           .chips{display:flex;gap:8px;flex-wrap:wrap}
           .chip{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;color:var(--mute)}
-          .dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}
+          .chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+          .dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--mute)}
           .dot.g{background:var(--ok)}.dot.r{background:var(--off)}.dot.y{background:var(--warn)}
 
           #stateBox{flex:1;min-height:200px;border-radius:28px;background:var(--card);border:1px solid var(--line);
@@ -238,7 +240,7 @@ jobs:
             </form>
           </dialog>
 
-          <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+          <script src="mqtt.min.js"></script>
           <script>
           {
           const KEY = 'acRemote.cfg';
@@ -287,7 +289,7 @@ jobs:
             });
             client.on('reconnect', () => setCloud('y', 'reconnecting…'));
             client.on('offline', () => setCloud('r', 'no connection'));
-            client.on('error', e => setCloud('r', e && e.message ? e.message : 'error'));
+            client.on('error', e => setCloud('r', /auth|user ?name|password/i.test((e && e.message) || '') ? 'wrong username or password' : 'connection error'));
             client.on('message', (topic, payload) => {
               const m = payload.toString().trim();
               if (topic.endsWith('/status')) setDevice(m);
@@ -393,6 +395,7 @@ jobs:
           </vector>
           APPFILE_END
           echo 'MIIEAAIBAzCCA6oGCSqGSIb3DQEHAaCCA5sEggOXMIIDkzCCASoGCSqGSIb3DQEHAaCCARsEggEXMIIBEzCCAQ8GCyqGSIb3DQEMCgECoIG9MIG6MGYGCSqGSIb3DQEFDTBZMDgGCSqGSIb3DQEFDDArBBTD8ruWspJjQ9IGQle5cegl1d7aRwICJxACASAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEC3ri6A6DPahMFEL2DYIscoEUE5kzAjjFMiEht7HXSdPF3mco1YW2tB1uiqWEg3hx0ISfO/3moxjMnEFDpSSP5ZfJudKS09SyXrtjBVK+H0U7ndM9xvJjpOTFja0u2lajbR7MUAwGwYJKoZIhvcNAQkUMQ4eDABhAGkAcgBjAG8AbjAhBgkqhkiG9w0BCRUxFAQSVGltZSAxNzk3MTc1MTc0ODgzMIICYQYJKoZIhvcNAQcGoIICUjCCAk4CAQAwggJHBgkqhkiG9w0BBwEwZgYJKoZIhvcNAQUNMFkwOAYJKoZIhvcNAQUMMCsEFBGQ+TrIUvSZpmfNmfsaGaIWln2vAgInEAIBIDAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQ/LZxd2k27YFGT9XkzWbWDICCAdBBevzdLTp2DAJhGyPvEoI+wHOvDa1CXa86nE6OqZjOQlJYvchADsMHS5v6me8tOpT51jEy4KmbQ8Cb51lQ2ir6+LtDZnreDvYVy73KyPeVcSGcdkn+sU62kfiYoBtOYfRugBpm2VjUgNztDa52AEziCuTmN231QEZbytXGmvGkMhesLDXPW8AooE9uHOp+KQqP2soAgJZNdDJZaW0k1A6DGhHpzsHSPNB4q0SeCRVTFMd46BFb9hDl2WMQYLMAn09XcI2/C7OFH6UNk3zuJ4XFLX4X/DH9KMrRmY2trNTBG+GvVAXkV12j3RG8dxR6f+yACDhbslQAbFqj8yvXSVLNUknzBBAFiGe+458E/nvoKzJJwRRWyDT58KJcg+6XjU/N+SmhQ7O5O9kPCRfRSscx61AXPp/47Z+dUUbJ6rqx1J3APbyf6X+N5+U9k1zrrRKV3wAcJPYcP18Tt5Uz1bKUOcFMtkHVotVi2qw/8d+Qxkzxn3qdojYd452rePpEwculCHFaRZFap5lEXVkfaytlPn8XgIBzOXjKmz1kjXNLlkYmsNcCnXCydoXImi2BB4CgT1IMLhCS1UBwb1o2Q6D+Qd7vW/OWDPyGH4EQ97ihbTBNMDEwDQYJYIZIAWUDBAIBBQAEIEjDnBTIzREzxqaHzUDIvBpOx4ehMaudqJWRriJUePwFBBS43Dbooq+GL7JbwNYy+PUK6IroqwICJxA=' | base64 -d > app/aircon.keystore
+          curl -fsSL https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js -o app/src/main/assets/mqtt.min.js
 
       - uses: actions/setup-java@v4
         with:
