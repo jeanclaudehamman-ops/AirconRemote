@@ -21,7 +21,7 @@ jobs:
     steps:
       - name: Create the web app
         run: |
-          mkdir -p site
+          mkdir -p site/admin
           cat > site/index.html <<'APPFILE_END'
           <!DOCTYPE html>
           <html lang="en">
@@ -83,12 +83,30 @@ jobs:
           .row{display:flex;gap:10px;margin-top:20px}
           .row button{flex:1;height:50px;border-radius:14px;font-weight:700}
           #save{background:var(--on)}#cancel{background:#2a2f39}
+          #lock{position:fixed;top:0;left:0;right:0;bottom:0;z-index:50;background:var(--bg);display:none;flex-direction:column;justify-content:center;gap:14px;
+            padding:calc(env(safe-area-inset-top) + 24px) 22px calc(env(safe-area-inset-bottom) + 24px);max-width:520px;margin:0 auto}
+          #lock.show{display:flex}
+          #lock h2{margin:0;font-size:30px;line-height:1.1}
+          #lock p{margin:0;color:var(--mute);font-size:15px}
+          #lockCode{text-transform:uppercase;letter-spacing:3px;text-align:center;font-size:22px;height:56px}
+          #lockBtn{height:56px;border-radius:16px;background:var(--on);font-weight:700;font-size:18px}
+          #lockBtn:disabled{opacity:.5}
+          #lockMsg{min-height:22px;color:#ffb4b4;text-align:center;font-size:15px}
           </style>
           </head>
           <body>
 
+          <div id="lock" role="dialog" aria-labelledby="lockTitle">
+            <h2 id="lockTitle">Unlock Aircon</h2>
+            <p>The iPhone version costs R10 per year. Enter the unlock code you received.</p>
+            <p>Tip: first add this page to your Home Screen, then open it from there and enter your code. Each code works on one iPhone only.</p>
+            <input id="lockCode" placeholder="ABCDE-FGHJK" maxlength="11" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" aria-label="Unlock code">
+            <button id="lockBtn" type="button">Unlock</button>
+            <div id="lockMsg" role="status"></div>
+          </div>
+
           <header>
-            <h1>Aircon <small style="font-size:12px;color:#8b93a1;font-weight:400">v4</small></h1>
+            <h1>Aircon <small style="font-size:12px;color:#8b93a1;font-weight:400">v5</small></h1>
             <button id="gear" aria-label="Settings">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
             </button>
@@ -132,6 +150,46 @@ jobs:
           <div id="err" style="display:none;background:#5a1414;color:#ffd7d7;border-radius:12px;padding:10px 12px;font-size:13px"></div>
           <script>
           window.onerror = function(m, src, line){ var e = document.getElementById('err'); e.style.display = 'block'; e.textContent = 'Error: ' + m + ' (line ' + line + ')'; };
+          </script>
+          <script>
+          (function () {
+            var SB_URL = '__SUPABASE_URL__';
+            var SB_KEY = '__SUPABASE_KEY__';
+            var ua = navigator.userAgent || '';
+            var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+            function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+            if (!isIOS || get('acUnlocked') === '1' || !SB_URL || SB_URL.indexOf('__') === 0) return;
+
+            var dev = get('acDevice');
+            if (!dev) { dev = 'd-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); set('acDevice', dev); }
+
+            var lock = document.getElementById('lock');
+            var input = document.getElementById('lockCode');
+            var btn = document.getElementById('lockBtn');
+            var msg = document.getElementById('lockMsg');
+            lock.className = 'show';
+
+            function unlock() {
+              var code = input.value.replace(/\s+/g, '').toUpperCase();
+              if (code.length === 10) code = code.slice(0, 5) + '-' + code.slice(5);
+              if (code.length !== 11) { msg.textContent = 'Enter the full code, like ABCDE-FGHJK.'; return; }
+              var headers = { 'apikey': SB_KEY, 'Content-Type': 'application/json' };
+              if (SB_KEY.indexOf('sb_') !== 0) headers['Authorization'] = 'Bearer ' + SB_KEY;
+              btn.disabled = true;
+              msg.textContent = 'Checking…';
+              fetch(SB_URL + '/rest/v1/rpc/redeem_code', { method: 'POST', headers: headers, body: JSON.stringify({ p_code: code, p_device: dev }) })
+                .then(function (r) { return r.ok ? r.json() : false; })
+                .then(function (ok) {
+                  btn.disabled = false;
+                  if (ok === true) { set('acUnlocked', '1'); lock.className = ''; msg.textContent = ''; }
+                  else { msg.textContent = 'That code is not valid or was already used on another iPhone.'; }
+                })
+                .catch(function () { btn.disabled = false; msg.textContent = 'No internet connection. Try again.'; });
+            }
+            btn.addEventListener('click', unlock);
+            input.addEventListener('keydown', function (e) { if (e.key === 'Enter') unlock(); });
+          })();
           </script>
           <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
           <script>
@@ -238,6 +296,205 @@ jobs:
           </body>
           </html>
           APPFILE_END
+          cat > site/admin/index.html <<'APPFILE_END'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+          <meta name="apple-mobile-web-app-capable" content="yes">
+          <meta name="apple-mobile-web-app-title" content="Code Maker">
+          <meta name="theme-color" content="#0e1116">
+          <meta name="robots" content="noindex">
+          <link rel="apple-touch-icon" href="../icon-180.png">
+          <title>Aircon Code Maker</title>
+          <style>
+          :root{--bg:#0e1116;--card:#171b22;--line:#262c36;--ink:#f2f4f7;--mute:#8b93a1;--on:#0a5cff;--ok:#00a05a;--bad:#e6261f}
+          *{box-sizing:border-box;min-width:0}
+          body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;max-width:560px;margin-inline:auto;
+            padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 24px)}
+          h1{font-size:30px;line-height:1.1;margin:0 0 4px}
+          .sub{color:var(--mute);margin:0 0 20px;font-size:15px}
+          .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;margin-bottom:16px}
+          label{display:block;font-size:14px;color:var(--mute);margin:10px 0 6px}
+          input{width:100%;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px;padding:0 14px}
+          button,.btn{display:inline-flex;align-items:center;justify-content:center;height:50px;padding:0 18px;border-radius:14px;border:0;
+            font:inherit;font-weight:700;color:#fff;background:#2a2f39;cursor:pointer;text-decoration:none;touch-action:manipulation}
+          button.primary{background:var(--on);width:100%;margin-top:14px}
+          button:disabled{opacity:.5}
+          .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+          .row>*{flex:1}
+          #code{font-size:34px;font-weight:800;letter-spacing:3px;text-align:center;margin:6px 0 2px;user-select:all;-webkit-user-select:all}
+          .msg{min-height:22px;font-size:14px;color:var(--mute);margin-top:10px}
+          .msg.err{color:#ffb4b4}
+          .link{background:none;color:var(--mute);height:auto;padding:0;font-weight:400;text-decoration:underline;margin-top:12px}
+          ul{list-style:none;margin:0;padding:0}
+          li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+          li:first-child{border-top:0}
+          .c{font-weight:700;letter-spacing:1px}
+          .n{color:var(--mute);font-size:13px}
+          .used{color:var(--mute)}.free{color:#7be2a8}
+          .hide{display:none}
+          </style>
+          </head>
+          <body>
+
+          <h1>Code Maker</h1>
+          <p class="sub">Make one-time unlock codes for the Aircon iPhone app.</p>
+
+          <div id="login" class="card hide">
+            <label for="email">Email</label>
+            <input id="email" type="email" autocomplete="username" autocapitalize="off">
+            <label for="pass">Password</label>
+            <input id="pass" type="password" autocomplete="current-password">
+            <button id="signIn" class="primary">Sign in</button>
+            <button id="signUp" class="link" type="button">First time? Create my admin account</button>
+            <div id="loginMsg" class="msg"></div>
+          </div>
+
+          <div id="main" class="hide">
+            <div class="card">
+              <label for="note">Who is the code for? (optional)</label>
+              <input id="note" placeholder="Name or email">
+              <button id="make" class="primary">Generate code</button>
+              <div id="result" class="hide">
+                <div id="code"></div>
+                <div class="row">
+                  <button id="copy" type="button">Copy</button>
+                  <a id="email1" class="btn" href="#">Email it</a>
+                </div>
+              </div>
+              <div id="mainMsg" class="msg"></div>
+            </div>
+
+            <div class="card">
+              <strong>Recent codes</strong>
+              <ul id="list"></ul>
+            </div>
+            <button id="signOut" class="link" type="button">Sign out</button>
+          </div>
+
+          <script>
+          (function () {
+            var SB_URL = '__SUPABASE_URL__';
+            var SB_KEY = '__SUPABASE_KEY__';
+            var APP_LINK = 'https://jeanclaudehamman-ops.github.io/AirconRemote/';
+            var KEY = 'acAdminSession';
+            function $(id) { return document.getElementById(id); }
+            function show(id, on) { $(id).className = $(id).className.replace(/\bhide\b/g, '').trim() + (on ? '' : ' hide'); }
+            function getS() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } }
+            function setS(s) { try { if (s) localStorage.setItem(KEY, JSON.stringify(s)); else localStorage.removeItem(KEY); } catch (e) {} }
+            function msg(id, t, err) { $(id).textContent = t; $(id).className = 'msg' + (err ? ' err' : ''); }
+            function baseHeaders() { var h = { 'apikey': SB_KEY, 'Content-Type': 'application/json' }; return h; }
+
+            if (!SB_URL || SB_URL.indexOf('__') === 0) {
+              show('login', true); msg('loginMsg', 'Setup is not finished yet (the database details are missing).', true); return;
+            }
+
+            function auth(path, body) {
+              return fetch(SB_URL + '/auth/v1/' + path, { method: 'POST', headers: baseHeaders(), body: JSON.stringify(body) })
+                .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); });
+            }
+            function saveTokens(j) { setS({ access: j.access_token, refresh: j.refresh_token }); }
+
+            function rpc(name, body, retried) {
+              var s = getS();
+              var h = baseHeaders(); h['Authorization'] = 'Bearer ' + (s ? s.access : '');
+              return fetch(SB_URL + '/rest/v1/rpc/' + name, { method: 'POST', headers: h, body: JSON.stringify(body || {}) })
+                .then(function (r) {
+                  if (r.status === 401 && !retried && s && s.refresh) {
+                    return auth('token?grant_type=refresh_token', { refresh_token: s.refresh }).then(function (a) {
+                      if (!a.ok) throw new Error('signin');
+                      saveTokens(a.j);
+                      return rpc(name, body, true);
+                    });
+                  }
+                  return r.json().then(function (j) {
+                    if (!r.ok) throw new Error(/not allowed/i.test(JSON.stringify(j)) ? 'notadmin' : (r.status === 401 ? 'signin' : 'failed'));
+                    return j;
+                  });
+                });
+            }
+
+            function fail(e) {
+              if (e.message === 'signin') { setS(null); start(); msg('loginMsg', 'Please sign in again.', true); }
+              else if (e.message === 'notadmin') msg('mainMsg', 'This account is not an admin yet. Ask Claude to finish the last setup step.', true);
+              else msg('mainMsg', 'Something went wrong. Check your internet and try again.', true);
+            }
+
+            function fmt(d) { var x = new Date(d); return x.toLocaleDateString(); }
+            function loadList() {
+              rpc('list_codes').then(function (rows) {
+                var ul = $('list'); ul.textContent = '';
+                if (!rows.length) { var li = document.createElement('li'); li.textContent = 'No codes yet.'; ul.appendChild(li); return; }
+                rows.forEach(function (r) {
+                  var li = document.createElement('li');
+                  var left = document.createElement('div');
+                  var c = document.createElement('div'); c.className = 'c'; c.textContent = r.code; left.appendChild(c);
+                  if (r.note) { var n = document.createElement('div'); n.className = 'n'; n.textContent = r.note; left.appendChild(n); }
+                  var st = document.createElement('div');
+                  st.className = r.used_at ? 'used' : 'free';
+                  st.textContent = r.used_at ? 'Used ' + fmt(r.used_at) : 'Not used';
+                  li.appendChild(left); li.appendChild(st); ul.appendChild(li);
+                });
+              }).catch(fail);
+            }
+
+            function start() {
+              var s = getS();
+              show('login', !s); show('main', !!s);
+              if (s) loadList();
+            }
+
+            $('signIn').addEventListener('click', function () {
+              msg('loginMsg', 'Signing in…');
+              auth('token?grant_type=password', { email: $('email').value.trim(), password: $('pass').value }).then(function (a) {
+                if (!a.ok) { msg('loginMsg', 'Wrong email or password, or the email is not confirmed yet.', true); return; }
+                saveTokens(a.j); $('pass').value = ''; msg('loginMsg', ''); start();
+              }).catch(function () { msg('loginMsg', 'No internet connection.', true); });
+            });
+
+            $('signUp').addEventListener('click', function () {
+              var email = $('email').value.trim(), pass = $('pass').value;
+              if (!email || pass.length < 8) { msg('loginMsg', 'Enter your email and a password of at least 8 characters, then tap this again.', true); return; }
+              msg('loginMsg', 'Creating account…');
+              auth('signup', { email: email, password: pass }).then(function (a) {
+                if (!a.ok) { msg('loginMsg', (a.j && (a.j.msg || a.j.error_description || a.j.message)) || 'Could not create the account.', true); return; }
+                if (a.j.access_token) { saveTokens(a.j); $('pass').value = ''; start(); msg('mainMsg', 'Account created. Ask Claude to make it the admin.'); }
+                else msg('loginMsg', 'Account created. Check your email and click the confirmation link, then sign in here.');
+              }).catch(function () { msg('loginMsg', 'No internet connection.', true); });
+            });
+
+            $('make').addEventListener('click', function () {
+              $('make').disabled = true; msg('mainMsg', 'Making a code…');
+              rpc('create_code', { p_note: $('note').value }).then(function (code) {
+                $('make').disabled = false; msg('mainMsg', 'New code ready. It works once, on one iPhone.');
+                $('code').textContent = code; show('result', true);
+                var body = 'Hi!\n\nHere is your Aircon unlock code: ' + code +
+                  '\n\n1. On your iPhone, open ' + APP_LINK + ' in Safari.' +
+                  '\n2. Tap Share, then Add to Home Screen.' +
+                  '\n3. Open Aircon from your Home Screen and enter the code.' +
+                  '\n\nThe code works once, on one iPhone.';
+                $('email1').href = 'mailto:?subject=' + encodeURIComponent('Your Aircon unlock code') + '&body=' + encodeURIComponent(body);
+                $('note').value = '';
+                loadList();
+              }).catch(function (e) { $('make').disabled = false; fail(e); });
+            });
+
+            $('copy').addEventListener('click', function () {
+              var t = $('code').textContent;
+              try { navigator.clipboard.writeText(t).then(function () { msg('mainMsg', 'Copied ' + t); }); }
+              catch (e) { msg('mainMsg', 'Select the code and copy it.'); }
+            });
+
+            $('signOut').addEventListener('click', function () { setS(null); start(); });
+
+            start();
+          })();
+          </script>
+          </body>
+          </html>
+          APPFILE_END
           cat > site/manifest.json <<'APPFILE_END'
           {
             "name": "Aircon",
@@ -273,6 +530,13 @@ jobs:
           png(180, 'site/icon-180.png')
           png(512, 'site/icon-512.png')
           APPFILE_END
+
+      - name: Add the database details
+        env:
+          SB_URL: ${{ vars.SUPABASE_URL }}
+          SB_KEY: ${{ vars.SUPABASE_KEY }}
+        run: |
+          sed -i "s|__SUPABASE_URL__|${SB_URL%/}|g; s|__SUPABASE_KEY__|${SB_KEY}|g" site/index.html site/admin/index.html
 
       - uses: actions/configure-pages@v5
 
