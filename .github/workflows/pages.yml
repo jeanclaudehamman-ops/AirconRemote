@@ -106,10 +106,15 @@ jobs:
           </div>
 
           <header>
-            <h1>Aircon <small style="font-size:12px;color:#8b93a1;font-weight:400">v6</small></h1>
+            <h1>Aircon <small style="font-size:12px;color:#8b93a1;font-weight:400">v7</small></h1>
+            <div style="display:flex;gap:10px">
+            <button id="selfLock" aria-label="Lock this app" style="display:none;width:48px;height:48px;border-radius:14px;background:var(--card);place-items:center">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </button>
             <button id="gear" aria-label="Settings">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
             </button>
+            </div>
           </header>
 
           <div class="chips">
@@ -170,6 +175,7 @@ jobs:
             var btn = document.getElementById('lockBtn');
             var msg = document.getElementById('lockMsg');
             var PAY_TEXT = info.textContent;
+            var selfBtn = document.getElementById('selfLock');
             var headers = { 'apikey': SB_KEY, 'Content-Type': 'application/json' };
             if (SB_KEY.indexOf('sb_') !== 0) headers['Authorization'] = 'Bearer ' + SB_KEY;
             function call(name, body) {
@@ -177,12 +183,31 @@ jobs:
                 .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); });
             }
 
+            function del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+            function hash(code) {
+              try {
+                return crypto.subtle.digest('SHA-256', new TextEncoder().encode('ac:' + dev + ':' + code)).then(function (b) {
+                  return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+                }).catch(function () { return null; });
+              } catch (e) { return Promise.resolve(null); }
+            }
+
             function render() {
-              var unlocked = get('acUnlocked') === '1', blocked = get('acBlocked') === '1';
-              if (unlocked && !blocked) { lock.className = ''; return; }
-              info.textContent = blocked ? 'This iPhone was locked by the owner. Contact them, or enter a new unlock code.' : PAY_TEXT;
+              var unlocked = get('acUnlocked') === '1', blocked = get('acBlocked') === '1', selfL = get('acSelfLock') === '1';
+              selfBtn.style.display = unlocked && !blocked && !selfL ? 'grid' : 'none';
+              if (unlocked && !blocked && !selfL) { lock.className = ''; return; }
+              document.getElementById('lockTitle').textContent = selfL && !blocked ? 'Aircon is locked' : 'Unlock Aircon';
+              info.textContent = blocked ? 'This iPhone was locked by the owner. Contact them, or enter a new unlock code.'
+                               : selfL ? 'You locked this app. Enter your own unlock code to open it.' : PAY_TEXT;
               lock.className = 'show';
             }
+
+            selfBtn.addEventListener('click', function () {
+              if (!confirm('Lock the Aircon app on this iPhone? You will need your unlock code to open it again.')) return;
+              set('acSelfLock', '1'); msg.textContent = ''; render();
+            });
+
+            function opened() { set('acUnlocked', '1'); del('acBlocked'); del('acSelfLock'); msg.textContent = ''; input.value = ''; render(); }
 
             // Ask the database whether the owner locked or unlocked this iPhone.
             // No internet = keep the current state, so a paid phone stays unlocked.
@@ -201,15 +226,22 @@ jobs:
               if (code.length !== 11) { msg.textContent = 'Enter the full code, like ABCDE-FGHJK.'; return; }
               btn.disabled = true;
               msg.textContent = 'Checking…';
-              call('redeem_code', { p_code: code, p_device: dev })
-                .then(function (ok) {
+              hash(code).then(function (h) {
+                // Self-lock: the phone's own code opens it, even without internet.
+                if (get('acSelfLock') === '1' && get('acBlocked') !== '1' && get('acCodeHash')) {
                   btn.disabled = false;
-                  if (ok === true) {
-                    set('acUnlocked', '1'); try { localStorage.removeItem('acBlocked'); } catch (e) {}
-                    msg.textContent = ''; input.value = ''; render();
-                  } else { msg.textContent = 'That code is not valid, is locked, or was already used on another iPhone.'; }
-                })
-                .catch(function () { btn.disabled = false; msg.textContent = 'No internet connection. Try again.'; });
+                  if (h && h === get('acCodeHash')) opened();
+                  else msg.textContent = 'Wrong code. Use the unlock code this iPhone was activated with.';
+                  return;
+                }
+                call('redeem_code', { p_code: code, p_device: dev })
+                  .then(function (ok) {
+                    btn.disabled = false;
+                    if (ok === true) { if (h) set('acCodeHash', h); opened(); }
+                    else { msg.textContent = 'That code is not valid, is locked, or was already used on another iPhone.'; }
+                  })
+                  .catch(function () { btn.disabled = false; msg.textContent = 'No internet connection. Try again.'; });
+              });
             }
             btn.addEventListener('click', unlock);
             input.addEventListener('keydown', function (e) { if (e.key === 'Enter') unlock(); });
