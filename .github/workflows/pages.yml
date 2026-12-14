@@ -512,7 +512,18 @@ jobs:
                   var li = document.createElement('li');
                   var left = document.createElement('div');
                   var c = document.createElement('div'); c.className = 'c'; c.textContent = r.code; left.appendChild(c);
-                  if (r.note) { var n = document.createElement('div'); n.className = 'n'; n.textContent = r.note; left.appendChild(n); }
+                  var n = document.createElement('div'); n.className = 'n'; n.textContent = r.note || 'No name'; left.appendChild(n);
+                  var nb = document.createElement('button'); nb.type = 'button'; nb.className = 'sm'; nb.style.marginTop = '6px';
+                  nb.textContent = r.note ? 'Change name' : 'Add name';
+                  nb.addEventListener('click', function () {
+                    var v = prompt('Name for code ' + r.code + ':', r.note || '');
+                    if (v === null) return;
+                    msg('mainMsg', 'Saving name…');
+                    rpc('set_code_note', { p_code: r.code, p_note: v }).then(function () {
+                      msg('mainMsg', 'Name saved for ' + r.code + '.'); loadList();
+                    }).catch(fail);
+                  });
+                  left.appendChild(nb);
                   var st = document.createElement('div'); st.className = 'st';
                   var t = document.createElement('div');
                   t.className = r.locked ? 'lk' : (r.used_at ? 'used' : 'free');
