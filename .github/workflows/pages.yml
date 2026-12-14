@@ -1,0 +1,279 @@
+name: Publish iPhone web app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Create the web app
+        run: |
+          mkdir -p site
+          cat > site/index.html <<'APPFILE_END'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+          <meta name="apple-mobile-web-app-capable" content="yes">
+          <meta name="mobile-web-app-capable" content="yes">
+          <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+          <meta name="apple-mobile-web-app-title" content="Aircon">
+          <meta name="theme-color" content="#0e1116">
+          <link rel="apple-touch-icon" href="icon-180.png">
+          <link rel="icon" href="icon-180.png">
+          <link rel="manifest" href="manifest.json">
+          <title>Aircon</title>
+          <style>
+          :root{--bg:#0e1116;--card:#171b22;--line:#262c36;--ink:#f2f4f7;--mute:#8b93a1;--on:#0a5cff;--off:#e6261f;--ok:#00a05a;--warn:#ffb400}
+          *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+          html,body{height:100%}
+          body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;
+            padding:calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 18px);
+            display:flex;flex-direction:column;gap:18px;max-width:520px;margin-inline:auto;user-select:none}
+          button{font:inherit;color:inherit;border:0;cursor:pointer}
+          button:focus-visible,input:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+          @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+          header{display:flex;align-items:center;justify-content:space-between}
+          h1{font-size:32px;line-height:1.05;margin:0;font-weight:800}
+          #gear{width:48px;height:48px;border-radius:14px;background:var(--card);display:grid;place-items:center}
+          .chips{display:flex;gap:8px;flex-wrap:wrap}
+          .chip{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;color:var(--mute)}
+          .chip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+          .dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--mute)}
+          .dot.g{background:var(--ok)}.dot.r{background:var(--off)}.dot.y{background:var(--warn)}
+
+          #stateBox{flex:1;min-height:200px;border-radius:28px;background:var(--card);border:1px solid var(--line);
+            display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:background .3s}
+          #stateBox.on{background:linear-gradient(160deg,#0a5cff 0%,#073fae 100%);border-color:transparent}
+          #stateLabel{font-size:15px;color:var(--mute)}
+          #stateBox.on #stateLabel{color:#cfe0ff}
+          #stateVal{font-size:72px;font-weight:800;line-height:1}
+          #msg{min-height:24px;font-size:15px;color:var(--mute);text-align:center}
+          #stateBox.on #msg{color:#e3ecff}
+
+          .btns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+          .big{height:96px;border-radius:24px;font-size:24px;font-weight:800;transition:transform .08s,opacity .2s}
+          .big:active{transform:scale(.97)}
+          .big:disabled{opacity:.4}
+          #btnOn{background:var(--on)}
+          #btnOff{background:#2a2f39;box-shadow:inset 0 0 0 2px var(--off)}
+
+          dialog{width:min(520px,100vw - 24px);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:24px;padding:22px}
+          dialog::backdrop{background:rgba(0,0,0,.6)}
+          dialog h2{margin:0 0 6px;font-size:24px}
+          dialog p{margin:0 0 14px;color:var(--mute);font-size:14px}
+          label{display:block;font-size:14px;color:var(--mute);margin:12px 0 6px}
+          input{width:100%;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:16px Figtree,system-ui,sans-serif;padding:0 14px}
+          .row{display:flex;gap:10px;margin-top:20px}
+          .row button{flex:1;height:50px;border-radius:14px;font-weight:700}
+          #save{background:var(--on)}#cancel{background:#2a2f39}
+          </style>
+          </head>
+          <body>
+
+          <header>
+            <h1>Aircon</h1>
+            <button id="gear" aria-label="Settings">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+            </button>
+          </header>
+
+          <div class="chips">
+            <div class="chip"><span class="dot" id="cloudDot"></span><span id="cloudTxt">Cloud: not set up</span></div>
+            <div class="chip"><span class="dot" id="devDot"></span><span id="devTxt">Arduino: unknown</span></div>
+          </div>
+
+          <div id="stateBox">
+            <div id="stateLabel">Aircon is</div>
+            <div id="stateVal">—</div>
+            <div id="msg"></div>
+          </div>
+
+          <div class="btns">
+            <button class="big" id="btnOn">ON</button>
+            <button class="big" id="btnOff">OFF</button>
+          </div>
+
+          <dialog id="dlg">
+            <form id="form">
+              <h2>Connection</h2>
+              <p>Enter the broker and your secret topic. They are saved only on this phone.</p>
+              <label for="host">Broker</label>
+              <input id="host" placeholder="broker.emqx.io" autocapitalize="off" autocorrect="off" spellcheck="false">
+              <label for="user">Username (optional)</label>
+              <input id="user" autocapitalize="off" autocorrect="off" spellcheck="false">
+              <label for="pass">Password (optional)</label>
+              <input id="pass" type="password">
+              <label for="base">Secret topic (same as in the Arduino code)</label>
+              <input id="base" placeholder="aircon-…" autocapitalize="off" autocorrect="off" spellcheck="false">
+              <div class="row">
+                <button type="button" id="cancel">Cancel</button>
+                <button type="submit" id="save">Save</button>
+              </div>
+            </form>
+          </dialog>
+
+          <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+          <script>
+          {
+          const KEY = 'acRemote.cfg2';
+          const $ = id => document.getElementById(id);
+          let client = null, pending = null, timer = null, cfg = load();
+
+          function load(){
+            try { return Object.assign({host:'broker.emqx.io',user:'',pass:'',base:''}, JSON.parse(localStorage.getItem(KEY)||'{}')); }
+            catch(e){ return {host:'broker.emqx.io',user:'',pass:'',base:''}; }
+          }
+          function save(c){ try { localStorage.setItem(KEY, JSON.stringify(c)); } catch(e){} }
+
+          function chip(dot, txt, cls, text){ $(dot).className = 'dot ' + cls; $(txt).textContent = text; }
+          function setCloud(cls, text){ chip('cloudDot','cloudTxt',cls,'Cloud: ' + text); }
+          function setDevice(m){
+            const on = m === 'online';
+            chip('devDot','devTxt', on ? 'g' : 'r', 'Arduino: ' + (on ? 'online' : 'offline'));
+          }
+          function setMsg(t){ $('msg').textContent = t; }
+
+          function setState(m){
+            const on = m === 'ON';
+            $('stateVal').textContent = on ? 'ON' : (m === 'OFF' ? 'OFF' : '—');
+            $('stateBox').classList.toggle('on', on);
+            if (pending && pending === m){
+              clearTimeout(timer); pending = null;
+              setMsg('Done');
+              try { navigator.vibrate && navigator.vibrate(60); } catch(e){}
+              setTimeout(()=>{ if(!pending) setMsg(''); }, 2500);
+            }
+          }
+
+          function connect(){
+            if (!cfg.host || !cfg.base){ setCloud('', 'not set up'); setMsg('Tap the gear to connect'); return; }
+            if (client){ try { client.end(true); } catch(e){} }
+            setMsg('');
+            setCloud('y', 'connecting…');
+            client = mqtt.connect('wss://' + cfg.host + ':8084/mqtt', {
+              username: cfg.user || undefined, password: cfg.pass || undefined,
+              clientId: 'phone-' + Math.random().toString(16).slice(2, 10),
+              clean: true, reconnectPeriod: 3000, connectTimeout: 10000, keepalive: 30
+            });
+            client.on('connect', () => {
+              setCloud('g', 'connected');
+              client.subscribe([cfg.base + '/state', cfg.base + '/status'], {qos: 1});
+            });
+            client.on('reconnect', () => setCloud('y', 'reconnecting…'));
+            client.on('offline', () => setCloud('r', 'no connection'));
+            client.on('error', e => setCloud('r', /auth|user ?name|password/i.test((e && e.message) || '') ? 'wrong username or password' : 'connection error'));
+            client.on('message', (topic, payload) => {
+              const m = payload.toString().trim();
+              if (topic.endsWith('/status')) setDevice(m);
+              else if (topic.endsWith('/state')) setState(m);
+            });
+          }
+
+          function send(cmd){
+            if (!client || !client.connected){ setMsg('No connection to the cloud yet'); return; }
+            pending = cmd;
+            setMsg(cmd === 'ON' ? 'Turning on…' : 'Turning off…');
+            client.publish(cfg.base + '/set', cmd, {qos: 1});
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+              if (pending){ pending = null; setMsg('No reply from the Arduino. Is it online?'); }
+            }, 8000);
+          }
+
+          function openSettings(){
+            $('host').value = cfg.host; $('user').value = cfg.user;
+            $('pass').value = cfg.pass; $('base').value = cfg.base;
+            try { $('dlg').showModal(); } catch(e){ $('dlg').setAttribute('open',''); }
+          }
+
+          $('btnOn').addEventListener('click', () => send('ON'));
+          $('btnOff').addEventListener('click', () => send('OFF'));
+          $('gear').addEventListener('click', openSettings);
+          $('cancel').addEventListener('click', () => $('dlg').close());
+          $('form').addEventListener('submit', e => {
+            e.preventDefault();
+            cfg = {
+              host: $('host').value.trim().replace(/^wss?:\/\//,'').replace(/[:\/].*$/,''),
+              user: $('user').value.trim(),
+              pass: $('pass').value,
+              base: $('base').value.trim().replace(/\/+$/,'')
+            };
+            save(cfg);
+            $('dlg').close();
+            connect();
+          });
+
+          // Phones pause connections in the background; reconnect when the app is opened again.
+          document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && client && !client.connected) client.reconnect();
+          });
+          // Called by the Android app every time it comes back to the screen.
+          window.appResumed = () => { if (client && !client.connected) client.reconnect(); };
+
+          if (typeof mqtt === 'undefined'){ setCloud('r', 'library failed to load'); }
+          else connect();
+          }
+          </script>
+          </body>
+          </html>
+          APPFILE_END
+          cat > site/manifest.json <<'APPFILE_END'
+          {
+            "name": "Aircon",
+            "short_name": "Aircon",
+            "start_url": "./",
+            "display": "standalone",
+            "background_color": "#0e1116",
+            "theme_color": "#0e1116",
+            "icons": [
+              { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+              { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+            ]
+          }
+          APPFILE_END
+          python3 - <<'APPFILE_END'
+          import zlib, struct, math
+          def png(n, path):
+              rows = []
+              for y in range(n):
+                  row = bytearray([0])
+                  for x in range(n):
+                      dx = x + 0.5 - n / 2
+                      dy = y + 0.5 - n / 2
+                      r = math.hypot(dx, dy) / n
+                      ang = math.degrees(math.atan2(dx, -dy))
+                      white = (abs(r - 0.25) < 0.035 and abs(ang) > 38) or (abs(dx) / n < 0.035 and -0.36 * n < dy < -0.04 * n)
+                      row += bytes((255, 255, 255) if white else (10, 92, 255))
+                  rows.append(bytes(row))
+              def chunk(t, d):
+                  return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+              data = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', n, n, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(b''.join(rows), 9)) + chunk(b'IEND', b'')
+              open(path, 'wb').write(data)
+          png(180, 'site/icon-180.png')
+          png(512, 'site/icon-512.png')
+          APPFILE_END
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
