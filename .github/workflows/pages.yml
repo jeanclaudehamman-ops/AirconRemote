@@ -536,6 +536,8 @@ jobs:
           SB_URL: ${{ vars.SUPABASE_URL }}
           SB_KEY: ${{ vars.SUPABASE_KEY }}
         run: |
+          SB_URL="$(printf '%s' "$SB_URL" | tr -d '[:space:]')"
+          SB_KEY="$(printf '%s' "$SB_KEY" | tr -d '[:space:]')"
           sed -i "s|__SUPABASE_URL__|${SB_URL%/}|g; s|__SUPABASE_KEY__|${SB_KEY}|g" site/index.html site/admin/index.html
 
       - uses: actions/configure-pages@v5
