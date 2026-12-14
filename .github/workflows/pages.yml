@@ -43,8 +43,9 @@ jobs:
           html,body{height:100%}
           body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;
             padding:calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 18px);
-            display:flex;flex-direction:column;gap:18px;max-width:520px;margin-inline:auto;user-select:none}
-          button{font:inherit;color:inherit;border:0;cursor:pointer}
+            display:flex;flex-direction:column;gap:18px;max-width:520px;margin-inline:auto}
+          button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+          input{-webkit-user-select:text;user-select:text}
           button:focus-visible,input:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
           @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
