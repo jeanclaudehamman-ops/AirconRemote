@@ -417,6 +417,13 @@ jobs:
 
           <div id="main" class="hide">
             <div class="card">
+              <strong>All iPhones</strong>
+              <div id="stopState" class="msg" style="margin-top:4px">Checking…</div>
+              <button id="stopAll" class="primary" type="button" style="background:#b3261e">Stop all iPhones</button>
+              <button id="startAll" class="primary hide" type="button" style="background:#0d7a46">Start all again</button>
+            </div>
+
+            <div class="card">
               <label for="note">Who is the code for? (optional)</label>
               <input id="note" placeholder="Name or email">
               <button id="make" class="primary">Generate code</button>
@@ -545,10 +552,24 @@ jobs:
               setLock(c, false, 'lockMsg');
             });
 
+            function showStop(stopped) {
+              show('stopAll', !stopped); show('startAll', stopped);
+              msg('stopState', stopped ? 'STOPPED: every iPhone is locked. They lock the next time the app is opened with internet.'
+                                       : 'Running: iPhones work as normal.', stopped);
+            }
+            function loadStop() { rpc('get_stop_all').then(showStop).catch(function () { msg('stopState', 'Could not check.', true); }); }
+            $('stopAll').addEventListener('click', function () {
+              if (!confirm('Stop ALL iPhones? Every iPhone app will lock until you tap Start all again.')) return;
+              rpc('set_stop_all', { p_stopped: true }).then(showStop).catch(fail);
+            });
+            $('startAll').addEventListener('click', function () {
+              rpc('set_stop_all', { p_stopped: false }).then(showStop).catch(fail);
+            });
+
             function start() {
               var s = getS();
               show('login', !s); show('main', !!s);
-              if (s) loadList();
+              if (s) { loadList(); loadStop(); }
             }
 
             $('signIn').addEventListener('click', function () {
