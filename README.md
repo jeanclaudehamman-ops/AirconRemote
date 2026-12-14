@@ -1,10 +1,20 @@
-# Aircon Remote (Android)
+# Aircon Remote
 
-GitHub builds this into an installable Android app automatically.
+Switch an aircon on and off from your phone, from anywhere, using an Arduino UNO R4 WiFi with an IR LED.
 
-After uploading these files, open the **Actions** tab, wait for the green tick,
-then open **Releases** and download `AirconRemote.apk` on your phone.
+## Apps
 
-If the Actions tab shows no build, the hidden `.github` folder was not uploaded.
-Fix: Add file > Create new file, name it `.github/workflows/build.yml`,
-paste in the contents of `build-workflow-copy.txt`, then Commit.
+- **Android:** download `AirconRemote.apk` from **Releases** (built automatically by the *Build Android app* workflow).
+- **iPhone and Windows:** open https://jeanclaudehamman-ops.github.io/AirconRemote/ and add it to the Home Screen (iPhone) or install it from the browser (Windows).
+- **Code Maker (owner only):** https://jeanclaudehamman-ops.github.io/AirconRemote/admin/ makes iPhone unlock codes and can lock, unlock or stop iPhones.
+
+## How it works
+
+Phone app -> MQTT broker (broker.emqx.io) -> Arduino -> IR LED -> aircon.
+The secret topic is entered in the app settings and in the Arduino sketch; it is not stored in this repository.
+
+## Files
+
+- `.github/workflows/build.yml` builds the Android app.
+- `.github/workflows/pages.yml` publishes the iPhone/Windows web app and the Code Maker (run it from the Actions tab).
+- `build.gradle`, `settings.gradle`, `gradle.properties` are used by the Android build.
