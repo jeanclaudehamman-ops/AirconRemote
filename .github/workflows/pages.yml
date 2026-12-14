@@ -100,6 +100,7 @@ jobs:
             <h2 id="lockTitle">Unlock Aircon</h2>
             <p id="lockInfo">The iPhone version costs R10 per year. Enter the unlock code you received.</p>
             <p>Tip: first add this page to your Home Screen, then open it from there and enter your code. Each code works on one iPhone only.</p>
+            <p>Need a code? Email <a href="mailto:jchamman2014@icloud.com?subject=Aircon%20unlock%20code" style="color:#7fb0ff">jchamman2014@icloud.com</a></p>
             <input id="lockCode" placeholder="ABCDE-FGHJK" maxlength="11" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" aria-label="Unlock code">
             <button id="lockBtn" type="button">Unlock</button>
             <div id="lockMsg" role="status"></div>
