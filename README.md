@@ -2,6 +2,14 @@
 
 Switch an aircon on and off from your phone, from anywhere, using an Arduino UNO R4 WiFi with an IR LED.
 
+## Setup video
+
+A 4-minute walkthrough of the whole setup, from parts and wiring to the first test: [docs/setup-guide.mp4](docs/setup-guide.mp4)
+
+## iPhone unlock code
+
+The iPhone version needs a one-time unlock code. To get one, email **[jchamman2014@icloud.com](mailto:jchamman2014@icloud.com?subject=Aircon%20unlock%20code)**.
+
 ## Apps
 
 - **Android:** download `AirconRemote.apk` from **Releases** (built automatically by the *Build Android app* workflow).
