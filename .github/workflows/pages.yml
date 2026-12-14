@@ -98,7 +98,7 @@ jobs:
 
           <div id="lock" role="dialog" aria-labelledby="lockTitle">
             <h2 id="lockTitle">Unlock Aircon</h2>
-            <p>The iPhone version costs R10 per year. Enter the unlock code you received.</p>
+            <p id="lockInfo">The iPhone version costs R10 per year. Enter the unlock code you received.</p>
             <p>Tip: first add this page to your Home Screen, then open it from there and enter your code. Each code works on one iPhone only.</p>
             <input id="lockCode" placeholder="ABCDE-FGHJK" maxlength="11" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" aria-label="Unlock code">
             <button id="lockBtn" type="button">Unlock</button>
@@ -106,7 +106,7 @@ jobs:
           </div>
 
           <header>
-            <h1>Aircon <small style="font-size:12px;color:#8b93a1;font-weight:400">v5</small></h1>
+            <h1>Aircon <small style="font-size:12px;color:#8b93a1;font-weight:400">v6</small></h1>
             <button id="gear" aria-label="Settings">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
             </button>
@@ -159,36 +159,64 @@ jobs:
             var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
             function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
             function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-            if (!isIOS || get('acUnlocked') === '1' || !SB_URL || SB_URL.indexOf('__') === 0) return;
+            if (!isIOS || !SB_URL || SB_URL.indexOf('__') === 0) return;
 
             var dev = get('acDevice');
             if (!dev) { dev = 'd-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); set('acDevice', dev); }
 
             var lock = document.getElementById('lock');
+            var info = document.getElementById('lockInfo');
             var input = document.getElementById('lockCode');
             var btn = document.getElementById('lockBtn');
             var msg = document.getElementById('lockMsg');
-            lock.className = 'show';
+            var PAY_TEXT = info.textContent;
+            var headers = { 'apikey': SB_KEY, 'Content-Type': 'application/json' };
+            if (SB_KEY.indexOf('sb_') !== 0) headers['Authorization'] = 'Bearer ' + SB_KEY;
+            function call(name, body) {
+              return fetch(SB_URL + '/rest/v1/rpc/' + name, { method: 'POST', headers: headers, body: JSON.stringify(body) })
+                .then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); });
+            }
+
+            function render() {
+              var unlocked = get('acUnlocked') === '1', blocked = get('acBlocked') === '1';
+              if (unlocked && !blocked) { lock.className = ''; return; }
+              info.textContent = blocked ? 'This iPhone was locked by the owner. Contact them, or enter a new unlock code.' : PAY_TEXT;
+              lock.className = 'show';
+            }
+
+            // Ask the database whether the owner locked or unlocked this iPhone.
+            // No internet = keep the current state, so a paid phone stays unlocked.
+            function check() {
+              if (get('acUnlocked') !== '1') return;
+              call('device_status', { p_device: dev }).then(function (st) {
+                if (st === 'locked') set('acBlocked', '1');
+                else if (st === 'ok') { try { localStorage.removeItem('acBlocked'); } catch (e) {} }
+                render();
+              }).catch(function () {});
+            }
 
             function unlock() {
               var code = input.value.replace(/\s+/g, '').toUpperCase();
               if (code.length === 10) code = code.slice(0, 5) + '-' + code.slice(5);
               if (code.length !== 11) { msg.textContent = 'Enter the full code, like ABCDE-FGHJK.'; return; }
-              var headers = { 'apikey': SB_KEY, 'Content-Type': 'application/json' };
-              if (SB_KEY.indexOf('sb_') !== 0) headers['Authorization'] = 'Bearer ' + SB_KEY;
               btn.disabled = true;
               msg.textContent = 'Checking…';
-              fetch(SB_URL + '/rest/v1/rpc/redeem_code', { method: 'POST', headers: headers, body: JSON.stringify({ p_code: code, p_device: dev }) })
-                .then(function (r) { return r.ok ? r.json() : false; })
+              call('redeem_code', { p_code: code, p_device: dev })
                 .then(function (ok) {
                   btn.disabled = false;
-                  if (ok === true) { set('acUnlocked', '1'); lock.className = ''; msg.textContent = ''; }
-                  else { msg.textContent = 'That code is not valid or was already used on another iPhone.'; }
+                  if (ok === true) {
+                    set('acUnlocked', '1'); try { localStorage.removeItem('acBlocked'); } catch (e) {}
+                    msg.textContent = ''; input.value = ''; render();
+                  } else { msg.textContent = 'That code is not valid, is locked, or was already used on another iPhone.'; }
                 })
                 .catch(function () { btn.disabled = false; msg.textContent = 'No internet connection. Try again.'; });
             }
             btn.addEventListener('click', unlock);
             input.addEventListener('keydown', function (e) { if (e.key === 'Enter') unlock(); });
+            document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+
+            render();
+            check();
           })();
           </script>
           <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
@@ -333,14 +361,18 @@ jobs:
           li:first-child{border-top:0}
           .c{font-weight:700;letter-spacing:1px}
           .n{color:var(--mute);font-size:13px}
-          .used{color:var(--mute)}.free{color:#7be2a8}
+          .used{color:var(--mute)}.free{color:#7be2a8}.lk{color:#ffb4b4}
+          .st{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+          .sm{height:34px;padding:0 12px;border-radius:10px;font-size:14px}
+          .sm.red{background:#7a1f1f}.sm.green{background:#0d5c36}
+          .row2{display:flex;gap:10px;margin-top:12px}.row2>*{flex:1}
           .hide{display:none}
           </style>
           </head>
           <body>
 
           <h1>Code Maker</h1>
-          <p class="sub">Make one-time unlock codes for the Aircon iPhone app.</p>
+          <p class="sub">Make unlock codes for the Aircon iPhone app, and lock or unlock iPhones.</p>
 
           <div id="login" class="card hide">
             <label for="email">Email</label>
@@ -348,7 +380,6 @@ jobs:
             <label for="pass">Password</label>
             <input id="pass" type="password" autocomplete="current-password">
             <button id="signIn" class="primary">Sign in</button>
-            <button id="signUp" class="link" type="button">First time? Create my admin account</button>
             <div id="loginMsg" class="msg"></div>
           </div>
 
@@ -365,6 +396,17 @@ jobs:
                 </div>
               </div>
               <div id="mainMsg" class="msg"></div>
+            </div>
+
+            <div class="card">
+              <strong>Lock or unlock an iPhone</strong>
+              <label for="lockIn">Type the code that iPhone used</label>
+              <input id="lockIn" placeholder="ABCDE-FGHJK" maxlength="11" autocapitalize="characters" autocorrect="off" spellcheck="false">
+              <div class="row2">
+                <button id="lockGo" class="sm red" type="button" style="height:48px">Lock</button>
+                <button id="unlockGo" class="sm green" type="button" style="height:48px">Unlock</button>
+              </div>
+              <div id="lockMsg" class="msg"></div>
             </div>
 
             <div class="card">
@@ -432,13 +474,44 @@ jobs:
                   var left = document.createElement('div');
                   var c = document.createElement('div'); c.className = 'c'; c.textContent = r.code; left.appendChild(c);
                   if (r.note) { var n = document.createElement('div'); n.className = 'n'; n.textContent = r.note; left.appendChild(n); }
-                  var st = document.createElement('div');
-                  st.className = r.used_at ? 'used' : 'free';
-                  st.textContent = r.used_at ? 'Used ' + fmt(r.used_at) : 'Not used';
+                  var st = document.createElement('div'); st.className = 'st';
+                  var t = document.createElement('div');
+                  t.className = r.locked ? 'lk' : (r.used_at ? 'used' : 'free');
+                  t.textContent = r.locked ? 'Locked' : (r.used_at ? 'Used ' + fmt(r.used_at) : 'Not used');
+                  var b = document.createElement('button'); b.type = 'button';
+                  b.className = 'sm ' + (r.locked ? 'green' : 'red');
+                  b.textContent = r.locked ? 'Unlock' : 'Lock';
+                  b.addEventListener('click', function () { setLock(r.code, !r.locked, 'mainMsg'); });
+                  st.appendChild(t); st.appendChild(b);
                   li.appendChild(left); li.appendChild(st); ul.appendChild(li);
                 });
               }).catch(fail);
             }
+
+            function cleanCode(v) {
+              var c = (v || '').replace(/\s+/g, '').toUpperCase();
+              if (c.length === 10) c = c.slice(0, 5) + '-' + c.slice(5);
+              return c;
+            }
+            function setLock(code, locked, where) {
+              msg(where, (locked ? 'Locking ' : 'Unlocking ') + code + '…');
+              rpc('set_code_lock', { p_code: code, p_locked: locked }).then(function (found) {
+                if (found !== true) { msg(where, 'No code ' + code + ' found. Check the letters.', true); return; }
+                msg(where, locked ? code + ' is locked. That iPhone locks the next time the app is opened with internet.'
+                                  : code + ' is unlocked again. That iPhone unlocks the next time the app is opened with internet.');
+                loadList();
+              }).catch(function (e) { fail(e); if (e.message !== 'signin') msg(where, 'Could not change the lock. Try again.', true); });
+            }
+            $('lockGo').addEventListener('click', function () {
+              var c = cleanCode($('lockIn').value);
+              if (c.length !== 11) { msg('lockMsg', 'Enter the full code, like ABCDE-FGHJK.', true); return; }
+              setLock(c, true, 'lockMsg');
+            });
+            $('unlockGo').addEventListener('click', function () {
+              var c = cleanCode($('lockIn').value);
+              if (c.length !== 11) { msg('lockMsg', 'Enter the full code, like ABCDE-FGHJK.', true); return; }
+              setLock(c, false, 'lockMsg');
+            });
 
             function start() {
               var s = getS();
@@ -451,17 +524,6 @@ jobs:
               auth('token?grant_type=password', { email: $('email').value.trim(), password: $('pass').value }).then(function (a) {
                 if (!a.ok) { msg('loginMsg', 'Wrong email or password, or the email is not confirmed yet.', true); return; }
                 saveTokens(a.j); $('pass').value = ''; msg('loginMsg', ''); start();
-              }).catch(function () { msg('loginMsg', 'No internet connection.', true); });
-            });
-
-            $('signUp').addEventListener('click', function () {
-              var email = $('email').value.trim(), pass = $('pass').value;
-              if (!email || pass.length < 8) { msg('loginMsg', 'Enter your email and a password of at least 8 characters, then tap this again.', true); return; }
-              msg('loginMsg', 'Creating account…');
-              auth('signup', { email: email, password: pass }).then(function (a) {
-                if (!a.ok) { msg('loginMsg', (a.j && (a.j.msg || a.j.error_description || a.j.message)) || 'Could not create the account.', true); return; }
-                if (a.j.access_token) { saveTokens(a.j); $('pass').value = ''; start(); msg('mainMsg', 'Account created. Ask Claude to make it the admin.'); }
-                else msg('loginMsg', 'Account created. Check your email and click the confirmation link, then sign in here.');
               }).catch(function () { msg('loginMsg', 'No internet connection.', true); });
             });
 
